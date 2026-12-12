@@ -69,6 +69,8 @@ Copy it manually into `~/.codex/config.toml`. Do not add `requires_openai_auth =
 
 Codex must restart after a catalog file changes. The menu app and catalog endpoint report this explicitly. The reminder clears automatically when the helper observes a Codex process that started after the catalog was written; older running instances do not count. It can also be acknowledged manually from the menu.
 
+Recent Codex versions run sessions in a long-lived app-server daemon that Codex installs and updates under `~/.codex/packages/app-server-daemon`. The `codex` command attaches to it, and the daemon reads the catalog only when it starts, so quitting and reopening `codex` keeps the old model list. While the daemon runs, the menu shows **Restart app server** with a **Restart** action, which asks for confirmation and runs `codex app-server daemon restart` through your login shell, so the daemon keeps your shell's `PATH` for MCP servers. The restart interrupts work in progress in every open Codex session. Running the same command in a terminal also clears the reminder within 15 seconds. The helper reports the newer of the `codex` command's version and the daemon's version to the router, because the daemon can update before the command does.
+
 The helper checks the router catalog every minute. After a Codex upgrade, that sync refreshes each active account's native catalog using the newer detected version. The router preserves the newest successfully used discovery version per account across restarts; background and dashboard refreshes reuse it, and older devices cannot lower it. Refreshes for the same account run sequentially so an older response cannot overwrite an upgrade. If no real version is known yet, refreshes preserve the cached catalog until a helper reports one. Successful upstream refreshes can still remove models that OpenAI no longer lists.
 
 ## ChatGPT app bypass
@@ -201,6 +203,7 @@ deduplication; Codex reconciliation never replaces it.
 | `router-helper token` | Print only a short-lived local credential for Codex |
 | `router-helper status` | Read helper/menu status as JSON |
 | `router-helper refresh-catalog` | Refresh providers, atomically download catalog |
+| `router-helper restart-codex-app-server` | Restart Codex's app-server daemon so it loads the current catalog; interrupts running Codex work |
 | `router-helper refresh-quotas` | Refresh account quotas |
 | `router-helper reconnect` | Recheck remote connectivity |
 | `router-helper reconcile-usage [--codex-home PATH] [--dry-run]` | Preview or replace this machine’s telemetry from one Codex history root |

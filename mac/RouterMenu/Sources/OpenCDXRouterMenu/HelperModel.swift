@@ -221,6 +221,9 @@ struct HelperStatus: Codable {
     var catalogError = ""
     var catalogErrorAt: Date?
     var restartRequired = false
+    /// Codex's app-server daemon is running; it, not the codex command, has to
+    /// restart to load a new catalog.
+    var codexAppServer = false
     var catalogChanged: Bool?
     var lastRequestAt: Date?
     var lastError = ""
@@ -242,6 +245,7 @@ struct HelperStatus: Codable {
         case catalogError = "catalog_error"
         case catalogErrorAt = "catalog_error_at"
         case restartRequired = "codex_restart_required"
+        case codexAppServer = "codex_app_server"
         case catalogChanged = "catalog_changed"
         case lastRequestAt = "last_request_at"
         case lastError = "last_error"
@@ -268,6 +272,7 @@ struct HelperStatus: Codable {
         catalogError = try container.decodeIfPresent(String.self, forKey: .catalogError) ?? ""
         catalogErrorAt = try container.decodeIfPresent(Date.self, forKey: .catalogErrorAt)
         restartRequired = try container.decodeIfPresent(Bool.self, forKey: .restartRequired) ?? false
+        codexAppServer = try container.decodeIfPresent(Bool.self, forKey: .codexAppServer) ?? false
         catalogChanged = try container.decodeIfPresent(Bool.self, forKey: .catalogChanged)
         lastRequestAt = try container.decodeIfPresent(Date.self, forKey: .lastRequestAt)
         lastError = try container.decodeIfPresent(String.self, forKey: .lastError) ?? ""
@@ -305,15 +310,16 @@ func operationAfterApplyingStatus(_ operation: String, status: HelperStatus) -> 
     return operation
 }
 
-func catalogRefreshMessage(changed: Bool?, restartRequired: Bool) -> String {
+func catalogRefreshMessage(changed: Bool?, restartRequired: Bool, appServer: Bool = false) -> String {
     let changed = changed ?? restartRequired
+    let restart = appServer ? "Restart the Codex app server" : "Restart Codex"
     if changed {
         return restartRequired
-            ? "Catalog refreshed; changes found. Restart Codex to load them."
+            ? "Catalog refreshed; changes found. \(restart) to load them."
             : "Catalog refreshed; changes found."
     }
     return restartRequired
-        ? "Catalog refreshed; no new changes found. Restart Codex to load pending changes."
+        ? "Catalog refreshed; no new changes found. \(restart) to load pending changes."
         : "Catalog refreshed; no changes found."
 }
 
@@ -337,7 +343,11 @@ func catalogSyncDisplay(_ status: HelperStatus) -> CatalogSyncDisplay {
         return CatalogSyncDisplay(label: "Pending", systemImage: "clock", tone: .pending)
     }
     if status.restartRequired {
-        return CatalogSyncDisplay(label: "Restart Codex", systemImage: "exclamationmark.triangle.fill", tone: .attention)
+        return CatalogSyncDisplay(
+            label: status.codexAppServer ? "Restart app server" : "Restart Codex",
+            systemImage: "exclamationmark.triangle.fill",
+            tone: .attention
+        )
     }
     return CatalogSyncDisplay(label: "Synchronized", systemImage: "checkmark.circle.fill", tone: .synchronized)
 }
@@ -761,12 +771,38 @@ final class HelperModel: ObservableObject {
                 _ = self.applyStatusOutput(result.output)
                 self.setConfirmationOperation(catalogRefreshMessage(
                     changed: self.status.catalogChanged,
-                    restartRequired: self.status.restartRequired
+                    restartRequired: self.status.restartRequired,
+                    appServer: self.status.codexAppServer
                 ))
             } else {
                 // The reason stays visible from the helper status (catalog_error
                 // or last_error); repeating it here would show it twice.
                 self.setErrorOperation("Catalog refresh failed.")
+            }
+            self.refreshStatus()
+        }
+    }
+
+    /// Codex TUIs attach to a long-running app server that reads the catalog
+    /// only when it starts, so restarting the codex command is not enough.
+    func restartCodexAppServer() {
+        let alert = NSAlert()
+        alert.messageText = "Restart the Codex app server?"
+        alert.informativeText = "Codex keeps the model list in its app server, which survives quitting and reopening codex. Restarting it loads the updated catalog.\n\nThis interrupts work in progress in every open Codex session. Let running turns finish first."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Restart App Server")
+        alert.buttons[0].keyEquivalent = "\r"
+        alert.buttons[1].keyEquivalent = ""
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        setOperation("Restarting the Codex app server…")
+        runHelper(["restart-codex-app-server"], timeout: 150) { [weak self] result in
+            guard let self else { return }
+            if result.success {
+                _ = self.applyStatusOutput(result.output)
+                self.setConfirmationOperation("Codex app server restarted with the current catalog.")
+            } else {
+                self.setErrorOperation(result.error)
             }
             self.refreshStatus()
         }

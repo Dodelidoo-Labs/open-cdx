@@ -128,8 +128,9 @@ struct RouterMenuView: View {
                     value: catalogDisplay.label,
                     systemImage: catalogDisplay.systemImage,
                     color: catalogStatusColor,
-                    actionTitle: restartAcknowledgeable ? "Done" : nil,
-                    action: restartAcknowledgeable ? { model.acknowledgeCodexRestart() } : nil
+                    actionTitle: catalogAction?.title,
+                    actionHelp: catalogAction?.help,
+                    action: catalogAction?.run
                 )
             }
 
@@ -190,6 +191,14 @@ struct RouterMenuView: View {
         model.status.restartRequired && model.status.catalogError.isEmpty
     }
 
+    private var catalogAction: (title: String, help: String, run: () -> Void)? {
+        guard restartAcknowledgeable else { return nil }
+        if model.status.codexAppServer {
+            return ("Restart", "Restart the Codex app server so Codex loads the updated catalog.", { model.restartCodexAppServer() })
+        }
+        return ("Done", "Use after restarting Codex to clear the catalog reminder.", { model.acknowledgeCodexRestart() })
+    }
+
     private var statusProblems: [String] {
         statusProblemMessages(model.status)
     }
@@ -232,6 +241,7 @@ private struct StatusSummaryRow: View {
     let systemImage: String
     let color: Color
     let actionTitle: String?
+    let actionHelp: String?
     let action: (() -> Void)?
 
     init(
@@ -240,6 +250,7 @@ private struct StatusSummaryRow: View {
         systemImage: String,
         color: Color,
         actionTitle: String? = nil,
+        actionHelp: String? = nil,
         action: (() -> Void)? = nil
     ) {
         self.title = title
@@ -247,6 +258,7 @@ private struct StatusSummaryRow: View {
         self.systemImage = systemImage
         self.color = color
         self.actionTitle = actionTitle
+        self.actionHelp = actionHelp
         self.action = action
     }
 
@@ -265,7 +277,7 @@ private struct StatusSummaryRow: View {
                 Button(actionTitle, action: action)
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
-                    .help("Use after restarting Codex to clear the catalog reminder.")
+                    .help(actionHelp ?? "")
             }
         }
         .font(.system(size: 13))

@@ -12,7 +12,17 @@ import (
 	"time"
 )
 
+// DetectCodexVersion reports the newest Codex that reads the catalog: the
+// codex command or, when newer, the app-server daemon Codex updates by itself.
 func DetectCodexVersion(ctx context.Context) string {
+	version := codexCommandVersion(ctx)
+	if server, running := detectDefaultCodexAppServer(ctx); running {
+		version = newerCodexVersion(version, server.Version)
+	}
+	return version
+}
+
+func codexCommandVersion(ctx context.Context) string {
 	executable := codexExecutable()
 	if executable == "" {
 		return "unknown"

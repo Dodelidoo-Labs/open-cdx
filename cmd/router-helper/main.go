@@ -57,6 +57,8 @@ func run(args []string) error {
 		return control(configPath, http.MethodPost, "/control/catalog/refresh", commandArgs, os.Stdout)
 	case "acknowledge-restart":
 		return control(configPath, http.MethodPost, "/control/catalog/restart-ack", commandArgs, os.Stdout)
+	case "restart-codex-app-server":
+		return control(configPath, http.MethodPost, "/control/codex/app-server/restart", commandArgs, os.Stdout)
 	case "consume-reset":
 		return consumeReset(configPath, commandArgs)
 	case "refresh-quotas":
@@ -531,5 +533,5 @@ func defaultDeviceName() string {
 }
 
 func usageError() error {
-	return errors.New("usage: router-helper [--config PATH] <enroll|pair|daemon|token|status|login-openai|sync-catalog|refresh-catalog|acknowledge-restart|refresh-quotas|consume-reset|reconcile-usage|reset-telemetry|claude-setup|claude-import|claude-statusline|claude-otel-headers|reconnect|config|open-dashboard|open-chatgpt|quit|version>")
+	return errors.New("usage: router-helper [--config PATH] <enroll|pair|daemon|token|status|login-openai|sync-catalog|refresh-catalog|acknowledge-restart|restart-codex-app-server|refresh-quotas|consume-reset|reconcile-usage|reset-telemetry|claude-setup|claude-import|claude-statusline|claude-otel-headers|reconnect|config|open-dashboard|open-chatgpt|quit|version>")
 }

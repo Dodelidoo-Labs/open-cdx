@@ -81,6 +81,10 @@ final class HelperModelTests: XCTestCase {
             catalogRefreshMessage(changed: false, restartRequired: true),
             "Catalog refreshed; no new changes found. Restart Codex to load pending changes."
         )
+        XCTAssertEqual(
+            catalogRefreshMessage(changed: true, restartRequired: true, appServer: true),
+            "Catalog refreshed; changes found. Restart the Codex app server to load them."
+        )
     }
 
     @MainActor
@@ -118,6 +122,12 @@ final class HelperModelTests: XCTestCase {
         XCTAssertEqual(catalogSyncDisplay(status).tone, .synchronized)
         status.restartRequired = true
         XCTAssertEqual(catalogSyncDisplay(status).label, "Restart Codex")
+
+        let appServer = try JSONDecoder().decode(HelperStatus.self, from: Data(#"""
+        {"catalog_synced":true,"codex_restart_required":true,"codex_app_server":true}
+        """#.utf8))
+        XCTAssertTrue(appServer.codexAppServer)
+        XCTAssertEqual(catalogSyncDisplay(appServer).label, "Restart app server")
     }
 
     func testStatusProblemsShowEachMessageOnce() {

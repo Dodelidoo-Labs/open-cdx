@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Restart Codex's app-server daemon from the menu. Recent Codex versions
+  keep the model list in a long-lived app server that survives quitting and
+  reopening `codex`, so a new model such as GPT-6.3-Astra stayed missing
+  after "Restart Codex". While that daemon runs, the Catalog row shows
+  **Restart app server** with a confirmed **Restart** action
+  (`router-helper restart-codex-app-server`).
+
+### Fixed
+
+- Keep the catalog restart reminder until the app server has restarted. A
+  new `codex` command no longer clears it while an older app server still
+  serves the old list; restarting the daemon in a terminal clears it within
+  15 seconds.
+- Report the newer of the `codex` command's and the app server's version to
+  the router, so models that need the daemon's newer Codex are discovered
+  without waiting for the command to update.
+
 ## [1.13.0] - 2026-11-27
 
 ### Changed

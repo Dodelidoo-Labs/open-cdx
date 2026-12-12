@@ -161,7 +161,7 @@ Each paired Mac has its own revocable device credential. Removing a device in th
 1. Choose **Add OpenAI Account…** in the menu app and complete the fresh browser login. Repeat for each account you want in the routing pool.
 2. Optionally configure OpenRouter or Ollama from **Providers** in the dashboard.
 3. Choose **Copy Codex Configuration** after the first catalog sync.
-4. Paste the generated snippet into `~/.codex/config.toml` and restart Codex.
+4. Paste the generated snippet into `~/.codex/config.toml` and restart Codex, including its app server (`codex app-server daemon restart`) if one runs.
 
 The configuration points Codex at the local helper. Codex receives a short-lived local credential; it never receives the router's stored OpenAI refresh tokens or provider API keys.
 

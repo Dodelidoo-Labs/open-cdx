@@ -40,6 +40,7 @@ type LocalStatus struct {
 	CatalogError    string             `json:"catalog_error,omitempty"`
 	CatalogErrorAt  *time.Time         `json:"catalog_error_at,omitempty"`
 	RestartRequired bool               `json:"codex_restart_required,omitempty"`
+	CodexAppServer  bool               `json:"codex_app_server,omitempty"` // it, not the codex command, must restart to load a new catalog
 	LastRequestAt   *time.Time         `json:"last_request_at,omitempty"`
 	LastError       string             `json:"last_error,omitempty"`
 	ClaudeAccounts  []AccountAllowance `json:"claude_accounts,omitempty"`
@@ -93,6 +94,12 @@ type Daemon struct {
 	shutdownOnce   sync.Once
 	shutdown       chan struct{}
 	server         *http.Server
+
+	// appServer finds Codex's app-server daemon; restartAppServer restarts it.
+	// Both are nil in tests that do not exercise the daemon.
+	appServer           func(context.Context) (codexAppServer, bool)
+	restartAppServer    func(context.Context) error
+	appServerRestarting atomic.Bool
 }
 
 func NewDaemon(configPath string, config Config, secrets SecretStore) (*Daemon, error) {
@@ -111,6 +118,7 @@ func NewDaemon(configPath string, config Config, secrets SecretStore) (*Daemon, 
 	return &Daemon{
 		configPath: configPath, catalogPath: config.CatalogPath, config: config, secrets: secrets, localSecret: localSecret,
 		deviceToken: deviceToken, remote: remote, shutdown: make(chan struct{}), claude: newClaudeCollector(filepath.Join(filepath.Dir(configPath), "claude-accounts.json")),
+		appServer: detectDefaultCodexAppServer, restartAppServer: restartCodexAppServer,
 		processInfo: inspectCodexProcess,
 		claudeUsage: func(ctx context.Context) ([]byte, error) { return runClaudeUsage(ctx, filepath.Dir(configPath)) },
 		claudeAuth:  func(ctx context.Context) ([]byte, error) { return runClaudeAuthStatus(ctx, filepath.Dir(configPath)) },
@@ -142,6 +150,7 @@ func (daemon *Daemon) Run(ctx context.Context) error {
 	mux.Handle("POST /control/catalog/refresh", daemon.controlAuth(http.HandlerFunc(daemon.controlCatalogRefresh)))
 	mux.Handle("POST /control/catalog/restart-ack", daemon.controlAuth(http.HandlerFunc(daemon.controlCatalogRestartAck)))
 	mux.Handle("POST /control/catalog/codex-started", daemon.controlAuth(http.HandlerFunc(daemon.controlCodexStarted)))
+	mux.Handle("POST /control/codex/app-server/restart", daemon.controlAuth(http.HandlerFunc(daemon.controlCodexAppServerRestart)))
 	mux.Handle("POST /control/accounts/{id}/resets/consume", daemon.controlAuth(http.HandlerFunc(daemon.controlConsumeReset)))
 	mux.Handle("POST /control/quotas/refresh", daemon.controlAuth(http.HandlerFunc(daemon.controlQuotaRefresh)))
 	mux.Handle("POST /control/quit", daemon.controlAuth(http.HandlerFunc(daemon.controlQuit)))
@@ -315,7 +324,12 @@ func (daemon *Daemon) acknowledgeCatalogRestart(ctx context.Context, codexStarte
 		return nil
 	}
 	if codexStartedAt != nil {
-		if status.CatalogUpdated == nil || codexStartedAt.Truncate(time.Second).Before(status.CatalogUpdated.Truncate(time.Second)) {
+		if startedBeforeCatalog(*codexStartedAt, status.CatalogUpdated) {
+			return nil
+		}
+		// A new codex command proves nothing while an older app-server daemon
+		// still serves the previous model list.
+		if server, running := daemon.findAppServer(ctx); running && startedBeforeCatalog(server.StartedAt, status.CatalogUpdated) {
 			return nil
 		}
 	}
@@ -327,6 +341,56 @@ func (daemon *Daemon) acknowledgeCatalogRestart(ctx context.Context, codexStarte
 		status.RestartRequired = false
 	})
 	return nil
+}
+
+// acknowledgeRestartedAppServer clears the reminder after the operator
+// restarted Codex's app server outside the menu, for example in a terminal.
+func (daemon *Daemon) acknowledgeRestartedAppServer(ctx context.Context) {
+	if status := daemon.currentStatus(); !status.RestartRequired || !status.CodexAppServer {
+		return
+	}
+	if server, running := daemon.findAppServer(ctx); running {
+		_ = daemon.acknowledgeCatalogRestart(ctx, &server.StartedAt)
+	}
+}
+
+func startedBeforeCatalog(startedAt time.Time, catalogUpdated *time.Time) bool {
+	return catalogUpdated == nil || startedAt.Truncate(time.Second).Before(catalogUpdated.Truncate(time.Second))
+}
+
+func (daemon *Daemon) findAppServer(ctx context.Context) (codexAppServer, bool) {
+	if daemon.appServer == nil {
+		return codexAppServer{}, false
+	}
+	return daemon.appServer(ctx)
+}
+
+// controlCodexAppServerRestart restarts Codex's app-server daemon on the
+// operator's request (it interrupts running Codex sessions), then clears the
+// catalog reminder once the new daemon has loaded the current catalog.
+func (daemon *Daemon) controlCodexAppServerRestart(writer http.ResponseWriter, request *http.Request) {
+	if daemon.restartAppServer == nil {
+		writeHelperJSON(writer, http.StatusNotImplemented, map[string]string{"error": "Codex app server restart is unavailable"})
+		return
+	}
+	if !daemon.appServerRestarting.CompareAndSwap(false, true) {
+		writeHelperJSON(writer, http.StatusConflict, map[string]string{"error": "Codex app server restart is already running"})
+		return
+	}
+	defer daemon.appServerRestarting.Store(false)
+	if err := daemon.restartAppServer(request.Context()); err != nil {
+		writeHelperJSON(writer, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	server, running := daemon.findAppServer(request.Context())
+	daemon.updateStatus(func(status *LocalStatus) { status.CodexAppServer = running })
+	if running {
+		if err := daemon.acknowledgeCatalogRestart(request.Context(), &server.StartedAt); err != nil {
+			writeHelperJSON(writer, http.StatusBadGateway, map[string]string{"error": "Codex app server restarted, but the catalog reminder could not be cleared: " + err.Error()})
+			return
+		}
+	}
+	writeHelperJSON(writer, http.StatusOK, daemon.currentStatus())
 }
 
 func (daemon *Daemon) controlQuotaRefresh(writer http.ResponseWriter, request *http.Request) {
@@ -361,6 +425,7 @@ func (daemon *Daemon) syncLoop(ctx context.Context) {
 			return
 		case <-statusTicker.C:
 			_ = daemon.refreshStatus(ctx)
+			daemon.acknowledgeRestartedAppServer(ctx)
 		case <-catalogTicker.C:
 			_, _ = daemon.syncCatalog(ctx, false)
 		}
@@ -486,6 +551,8 @@ func (daemon *Daemon) refreshStatus(ctx context.Context) error {
 		} `json:"route"`
 	}
 	response, err := daemon.remote.JSON(ctx, http.MethodGet, "/api/v1/device/status", nil, &remoteStatus, true)
+	_, appServerRunning := daemon.findAppServer(ctx)
+	daemon.updateStatus(func(status *LocalStatus) { status.CodexAppServer = appServerRunning })
 	if err != nil {
 		daemon.updateStatus(func(status *LocalStatus) {
 			status.Connected = false
