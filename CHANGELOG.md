@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-12
+
 ### Added
 
 - Restart Codex's app-server daemon from the menu. Recent Codex versions
@@ -478,7 +480,8 @@ rebuilt for this release, but updating the companion alone does not fix HTTP 413
   timezone and daylight-saving changes. Show overlapping daily-only history as
   unavailable for rolling totals instead of presenting incomplete counts.
 
-[Unreleased]: https://github.com/Dodelidoo-Labs/open-cdx/compare/v1.13.0...HEAD
+[Unreleased]: https://github.com/Dodelidoo-Labs/open-cdx/compare/v1.14.0...HEAD
+[1.14.0]: https://github.com/Dodelidoo-Labs/open-cdx/compare/v1.13.0...v1.14.0
 [1.13.0]: https://github.com/Dodelidoo-Labs/open-cdx/compare/v1.12.1...v1.13.0
 [1.12.1]: https://github.com/Dodelidoo-Labs/open-cdx/compare/v1.12.0...v1.12.1
 [1.12.0]: https://github.com/Dodelidoo-Labs/open-cdx/compare/v1.11.0...v1.12.0
