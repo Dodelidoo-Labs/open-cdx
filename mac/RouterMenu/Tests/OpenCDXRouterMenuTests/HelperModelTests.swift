@@ -200,6 +200,18 @@ final class HelperModelTests: XCTestCase {
         XCTAssertNil(account.quotaResetAt)
     }
 
+    func testOnlyOpenAIAccountsOpenAIEndedNeedSignIn() throws {
+        func account(_ json: String) throws -> AccountAllowanceStatus {
+            try JSONDecoder().decode(AccountAllowanceStatus.self, from: Data(json.utf8))
+        }
+
+        XCTAssertTrue(try account(#"{"provider":"openai","status":"reauthentication_required"}"#).needsSignIn)
+        XCTAssertTrue(try account(#"{"status":"reauthentication_required"}"#).needsSignIn)
+        XCTAssertFalse(try account(#"{"provider":"openai","status":"degraded"}"#).needsSignIn)
+        XCTAssertFalse(try account(#"{"provider":"openai","status":"ready"}"#).needsSignIn)
+        XCTAssertFalse(try account(#"{"provider":"claude","status":"reauthentication_required"}"#).needsSignIn)
+    }
+
     func testUsageHistoryPreviewDecodesCompactHelperSummary() throws {
         let data = Data(#"{"files_scanned":7,"events_imported":12,"rows_found":3,"routed_requests":5,"native_requests":7,"duplicate_events_skipped":2,"malformed_lines_skipped":1}"#.utf8)
         let preview = try JSONDecoder().decode(UsageHistoryPreview.self, from: data)

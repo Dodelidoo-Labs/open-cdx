@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Sign In Again as ...** in the menu for an OpenAI account whose sign-in
+  OpenAI ended (`reauthentication_required`, for example after
+  `refresh_token_expired` on a 2FA account). It runs
+  `router-helper login-openai --replace`, which keeps the account's ID, usage
+  history, primary flag, and route order. The account row reads
+  **SIGN-IN NEEDED** instead of `REAUTHENTICATION_REQUIRED`. Before, the menu's
+  add button refused the existing account and Codex showed only a 429.
+
 ## [1.14.0] - 2026-12-12
 
 ### Added

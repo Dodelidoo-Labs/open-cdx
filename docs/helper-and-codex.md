@@ -33,6 +33,23 @@ For an already-registered stable ChatGPT account, the first login is rejected as
 router-helper login-openai --replace
 ```
 
+Replacement keeps the account's router ID, so its usage history, allowance
+history, primary flag, and route order stay attached to it. Only the stored
+tokens change.
+
+### Sign in again
+
+OpenAI can end an account's sign-in by rejecting its refresh token, for
+example with `refresh_token_expired`. Since late 2026 this recurs every few
+weeks on accounts with two-factor authentication. The router then marks the
+account `reauthentication_required` and stops routing to it; once the other
+accounts are exhausted, Codex reports only "exceeded retry limit" with a 429.
+
+The account row then reads **SIGN-IN NEEDED**, and the menu shows
+**Sign In Again as ...**. It runs `router-helper login-openai --replace`; sign
+in as that account in the browser. Signing in as a different account adds
+that account instead.
+
 No existing Codex, ChatGPT app, browser-cookie, keyring, or `~/.codex/auth.json` state is read.
 
 ## Generate Codex configuration
@@ -201,6 +218,7 @@ deduplication; Codex reconciliation never replaces it.
 | Command | Effect |
 |---|---|
 | `router-helper token` | Print only a short-lived local credential for Codex |
+| `router-helper login-openai [--replace]` | Add an OpenAI account, or with `--replace` renew a registered one's sign-in |
 | `router-helper status` | Read helper/menu status as JSON |
 | `router-helper refresh-catalog` | Refresh providers, atomically download catalog |
 | `router-helper restart-codex-app-server` | Restart Codex's app-server daemon so it loads the current catalog; interrupts running Codex work |

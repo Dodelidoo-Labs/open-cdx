@@ -22,6 +22,14 @@ struct RouterMenuView: View {
                 }
                 .disabled(!model.configured)
 
+                ForEach(model.status.accounts.filter(\.needsSignIn), id: \.displayID) { account in
+                    MenuActionButton("Sign In Again as \(account.maskedEmail)…", systemImage: "key") {
+                        model.signInAgain(account: account)
+                    }
+                    .disabled(!remoteActionsAvailable || model.accountLoginInProgress)
+                    .help("OpenAI ended this sign-in. Signing in again keeps the account's history, primary flag and order.")
+                }
+
                 MenuActionButton(model.accountLoginInProgress ? "OpenAI Login in Progress…" : "Add OpenAI Account…", systemImage: "person.badge.plus") {
                     model.addOpenAIAccount()
                 }
@@ -468,6 +476,8 @@ struct AccountAllowanceRow: View {
         if !account.plan.isEmpty { parts.append(account.plan.uppercased()) }
         if account.paused {
             parts.append("PAUSED")
+        } else if account.needsSignIn {
+            parts.append("SIGN-IN NEEDED")
         } else if !account.status.isEmpty && account.status != "ready" {
             parts.append(account.status.uppercased())
         }

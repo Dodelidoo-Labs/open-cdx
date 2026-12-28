@@ -112,6 +112,9 @@ struct AccountAllowanceStatus: Codable {
     var resetTickets: [AccountResetTicket]?
     var credits: AccountCredits?
     var displayID: String { id.isEmpty ? maskedEmail : id }
+    /// OpenAI ended this account's sign-in (for example an expired refresh
+    /// token on a 2FA account); only a new login can bring it back.
+    var needsSignIn: Bool { accountProvider == .openAI && status == "reauthentication_required" }
 
     func availableResetTickets(at date: Date) -> [AccountResetTicket] {
         let tickets = resetTickets ?? Array(repeating: AccountResetTicket(), count: min(1000, max(0, resetCredits)))
@@ -667,22 +670,38 @@ final class HelperModel: ObservableObject {
     }
 
     func addOpenAIAccount() {
+        let previousAccountCount = status.accounts.count
+        startOpenAILogin(["login-openai"], progress: "Opening an explicit OpenAI login…", done: "Account connected.") { [weak self] in
+            (self?.status.accounts.count ?? 0) > previousAccountCount
+        }
+    }
+
+    /// Renews an account whose sign-in OpenAI ended. `--replace` makes the
+    /// router keep the account's ID and replace only its tokens, so usage
+    /// history, the primary flag and the route order stay attached to it.
+    func signInAgain(account: AccountAllowanceStatus) {
+        let accountID = account.id
+        startOpenAILogin(["login-openai", "--replace"], progress: "Sign in as \(account.maskedEmail) in your browser…", done: "Signed in again.") { [weak self] in
+            self?.status.accounts.first(where: { $0.id == accountID }).map { !$0.needsSignIn } ?? false
+        }
+    }
+
+    private func startOpenAILogin(_ arguments: [String], progress: String, done: String, completedRemotely: @escaping () -> Bool) {
         guard !accountLoginInProgress else {
             setErrorOperation("An OpenAI login is already open in your browser.")
             return
         }
-        let previousAccountCount = status.accounts.count
         accountLoginInProgress = true
-        setOperation("Opening an explicit OpenAI login…")
-        runHelper(["login-openai"], timeout: 6 * 60) { [weak self] result in
+        setOperation(progress)
+        runHelper(arguments, timeout: 6 * 60) { [weak self] result in
             guard let self else { return }
             if result.success {
-                self.updateAfterAccountLogin()
+                self.updateAfterAccountLogin(done)
             } else if result.error.localizedCaseInsensitiveContains("login expired before the callback completed") {
-                // A second browser/app handoff can complete an account while an
+                // A second browser/app handoff can complete a login while an
                 // older local callback is still waiting. Confirm remote state
                 // before surfacing a stale timeout as a failure.
-                self.resolveExpiredAccountLogin(previousAccountCount: previousAccountCount)
+                self.resolveExpiredAccountLogin(done: done, completedRemotely: completedRemotely)
             } else {
                 self.accountLoginInProgress = false
                 self.setErrorOperation(result.error)
@@ -1060,20 +1079,20 @@ final class HelperModel: ObservableObject {
         }
     }
 
-    private func updateAfterAccountLogin() {
+    private func updateAfterAccountLogin(_ done: String) {
         accountLoginInProgress = false
-        setConfirmationOperation("Account connected.")
+        setConfirmationOperation(done)
         refreshStatus()
     }
 
-    private func resolveExpiredAccountLogin(previousAccountCount: Int) {
+    private func resolveExpiredAccountLogin(done: String, completedRemotely: @escaping () -> Bool) {
         runHelper(["reconnect"], timeout: 30) { [weak self] result in
             guard let self else { return }
             let remoteChanged = result.success
                 && self.applyStatusOutput(result.output)
-                && self.status.accounts.count > previousAccountCount
+                && completedRemotely()
             if remoteChanged {
-                self.updateAfterAccountLogin()
+                self.updateAfterAccountLogin(done)
             } else {
                 self.accountLoginInProgress = false
                 self.setErrorOperation("OpenAI login expired. Try again.")
