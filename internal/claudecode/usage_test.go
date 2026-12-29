@@ -53,6 +53,18 @@ func TestParseUsageCommandReadsOtherDateForms(t *testing.T) {
 	}
 }
 
+func TestParseUsageCommandRollsYearlessResetIntoNextYear(t *testing.T) {
+	now := time.Date(2026, 12, 29, 0, 40, 0, 0, time.UTC)
+	result := "Current week (all models): 69% used · resets Jan 1 at 12:40am (UTC)\n"
+	windows, err := ParseUsageCommand(usageOutput(t, result, false), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(windows) != 1 || windows[0].ResetAt != "2027-01-01T00:40:00Z" {
+		t.Fatalf("windows = %#v", windows)
+	}
+}
+
 func TestParseUsageCommandDropsStaleAndUnknownWindows(t *testing.T) {
 	now := time.Date(2026, 9, 30, 18, 10, 0, 0, time.UTC)
 	result := "Current session: 20% used · resets Sep 30 at 1pm (UTC)\n" + // already reset

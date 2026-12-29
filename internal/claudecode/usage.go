@@ -117,11 +117,16 @@ func parseUsageReset(value, zone string, now time.Time) (time.Time, bool) {
 		if err != nil {
 			continue
 		}
-		year := parsed.Year()
-		if !strings.Contains(layout, "2006") {
-			year = now.In(location).Year()
+		if strings.Contains(layout, "2006") {
+			return parsed.UTC(), true
 		}
-		return time.Date(year, parsed.Month(), parsed.Day(), parsed.Hour(), parsed.Minute(), 0, 0, location).UTC(), true
+		reset := time.Date(now.In(location).Year(), parsed.Month(), parsed.Day(), parsed.Hour(), parsed.Minute(), 0, 0, location)
+		// A reset lies ahead. A yearless date months in the past, such as
+		// "Jan 1" read on Dec 29, belongs to the next year.
+		if reset.Before(now.AddDate(0, -6, 0)) {
+			reset = reset.AddDate(1, 0, 0)
+		}
+		return reset.UTC(), true
 	}
 	return time.Time{}, false
 }
