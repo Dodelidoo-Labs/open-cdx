@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-28
+
 ### Added
 
 - **Sign In Again as ...** in the menu for an OpenAI account whose sign-in
@@ -16,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   history, primary flag, and route order. The account row reads
   **SIGN-IN NEEDED** instead of `REAUTHENTICATION_REQUIRED`. Before, the menu's
   add button refused the existing account and Codex showed only a 429.
+
+### Fixed
+
+- Keep Claude allowance readings whose reset falls in the next year. A
+  yearless reset such as "Jan 1 at 12:40am", read in late December, was
+  taken as January of the current year, judged stale, and dropped.
+
+Update the macOS companion to get these changes; the router image is unchanged.
 
 ## [1.14.0] - 2026-12-12
 
@@ -490,7 +500,8 @@ rebuilt for this release, but updating the companion alone does not fix HTTP 413
   timezone and daylight-saving changes. Show overlapping daily-only history as
   unavailable for rolling totals instead of presenting incomplete counts.
 
-[Unreleased]: https://github.com/Dodelidoo-Labs/open-cdx/compare/v1.14.0...HEAD
+[Unreleased]: https://github.com/Dodelidoo-Labs/open-cdx/compare/v1.15.0...HEAD
+[1.15.0]: https://github.com/Dodelidoo-Labs/open-cdx/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/Dodelidoo-Labs/open-cdx/compare/v1.13.0...v1.14.0
 [1.13.0]: https://github.com/Dodelidoo-Labs/open-cdx/compare/v1.12.1...v1.13.0
 [1.12.1]: https://github.com/Dodelidoo-Labs/open-cdx/compare/v1.12.0...v1.12.1
